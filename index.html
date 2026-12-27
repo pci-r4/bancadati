@@ -985,7 +985,7 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
 
   <!-- Versione web: nessun dato personale in questo file. I dati si caricano da SharePoint dopo il login Microsoft. -->
   <meta name="robots" content="noindex,nofollow" />
-  <script id="r4-web-config" type="application/json">{"clientId": "87665ab2-d562-451b-ae02-f739a021ebe8", "tenantId": "ed92b4b0-d93a-4eab-aa48-ed52ebe49ce2", "redirectUri": "https://pci-r4.github.io/bancadati/", "siteId": "pciluganocampagna.sharepoint.com,c393f5d7-d841-4b43-87a2-c1de93180b89,8e259453-b349-4e8c-8f10-8c5c5bfbc2f0", "folder": "Banca Dati", "prog": {"site": "pciluganocampagna.sharepoint.com:/sites/m365.istruzione", "folder": "Banca dati"}}</script>
+  <script id="r4-web-config" type="application/json">{"clientId": "87665ab2-d562-451b-ae02-f739a021ebe8", "tenantId": "ed92b4b0-d93a-4eab-aa48-ed52ebe49ce2", "redirectUri": "https://pci-r4.github.io/bancadati/", "siteId": "pciluganocampagna.sharepoint.com,c393f5d7-d841-4b43-87a2-c1de93180b89,8e259453-b349-4e8c-8f10-8c5c5bfbc2f0", "folder": "Banca Dati", "prog": {"site": "", "folder": "Programmi corsi"}}</script>
   <script>/*! @azure/msal-browser v4.30.0 2026-03-18 */
 "use strict";!function(e,t){"object"==typeof exports&&"undefined"!=typeof module?t(exports):"function"==typeof define&&define.amd?define(["exports"],t):t((e="undefined"!=typeof globalThis?globalThis:e||self).msal={})}(this,(function(e){
 /*! @azure/msal-common v15.17.0 2026-03-18 */
@@ -1410,10 +1410,11 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
       if (pg.on && pgConf) { color = '#b45309'; text = 'Programma modificato da un collega: scegli quale versione tenere'; }
       else if (pg.on && pg.lastError) { color = '#dc2626'; text = pg.lastError; }
       else if (pgBusy) { color = '#f08a00'; text = 'Salvataggio del programma…'; }
-      else if (!r4Web.canWrite) { color = '#6366f1'; text = pg.on && pg.canWrite ? ('Banca Dati in sola lettura · programmi dei corsi modificabili' + (pg.lastSaved ? ' (salvati alle ' + pg.lastSaved + ')' : '')) : (pg.on && pg.loadError ? 'Sola lettura · ' + pg.loadError : 'Sola lettura'); }
+      else if (!r4Web.canWrite) { color = '#6366f1'; text = pg.on && pg.canWrite ? ('Banca Dati in sola lettura · programmi dei corsi modificabili' + (pg.lastSaved ? ' (salvati alle ' + pg.lastSaved + ')' : '')) : (pg.on && pg.loadError ? 'Sola lettura · ' + pg.loadError : (pg.on ? 'Sola lettura · programmi non modificabili (risposta ' + (pg.writeStatus || '?') + ')' : 'Sola lettura')); }
       else if (r4Web.conflict) { color = '#dc2626'; text = 'Modifiche non salvate: ricarica la pagina'; }
       else if (r4Web.lastError) { color = '#dc2626'; text = r4Web.lastError; }
       else if (r4Web.saving || r4Web.dirty.size > 0) { color = '#f08a00'; text = 'Salvataggio su SharePoint…'; }
+      else if (pg.on && !pg.canWrite) { color = '#b45309'; text = 'Banca Dati modificabile · programmi dei corsi in sola lettura (apri un programma per vedere il motivo)'; }
       else text = r4Web.lastSaved ? 'Salvato su SharePoint alle ' + r4Web.lastSaved : 'Puoi modificare · dati su SharePoint';
       dot.style.cssText = 'width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + color + ';';
       const name = document.createElement('span');
@@ -1606,11 +1607,25 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
     const R4_WEB_PROG_KEY = 'pci_r4_programmi_v1';
     const r4WebProg = {
       on: !!(R4_WEB && R4_WEB_CFG.prog && R4_WEB_CFG.prog.site),
-      canWrite: false, loaded: false, loadError: '',
+      canWrite: false, loaded: false, loadError: '', loadStatus: 0, writeStatus: 0,
       tags: {}, synced: {}, names: {}, dirty: new Set(), conflicts: {},
       saving: false, timer: null, lastError: '', lastSaved: ''
     };
     function r4WebProgCanWrite() { return r4WebProg.on ? r4WebProg.canWrite : r4Web.canWrite; }
+    // Perché i programmi non si possono modificare (testo mostrato nella pagina dei programmi)
+    function r4WebProgWhy() {
+      if (r4WebProgCanWrite()) return '';
+      if (!r4WebProg.on) return 'In questa versione i programmi si salvano insieme alla Banca Dati: li può modificare solo chi può modificare la Banca Dati.';
+      const dove = 'cartella «' + (R4_WEB_CFG.prog.folder || '') + '» del sito ' + String(R4_WEB_CFG.prog.site).split('/').pop();
+      const s = r4WebProg.loadStatus || r4WebProg.writeStatus;
+      if (r4WebProg.loadStatus) {
+        if (s === 401 || s === 403 || s === 404) return 'Non riesco ad aprire la ' + dove + ' (risposta ' + s + ' di SharePoint). Di solito vuol dire che l\'app «Banca Dati R4» non ha ancora ricevuto l\'accesso a quel sito, oppure che il tuo account non può entrarci. I programmi salvati lì non sono stati caricati.';
+        return 'Non riesco a leggere i programmi dalla ' + dove + (s > 0 ? ' (risposta ' + s + ')' : '') + '. Controlla la connessione e ricarica la pagina.';
+      }
+      if (s === 404) return 'SharePoint non trova la ' + dove + ' (risposta 404). Di solito vuol dire che l\'app «Banca Dati R4» non ha ancora ricevuto l\'accesso a quel sito, oppure che la cartella ha un altro nome.';
+      if (s === 401 || s === 403) return 'SharePoint ha rifiutato la prova di salvataggio nella ' + dove + ' (risposta ' + s + '). O l\'app «Banca Dati R4» ha su quel sito solo la lettura, oppure il tuo account non ha la modifica su quella cartella.';
+      return 'La prova di salvataggio nella ' + dove + ' non è riuscita' + (s > 0 ? ' (risposta ' + s + ')' : '') + '. Ricarica la pagina; se continua, manda una schermata.';
+    }
     function r4WebProgFile(id) { return 'corso-' + String(id).replace(/[^A-Za-z0-9_-]/g, '_') + '.json'; }
     function r4WebProgUrl(file, suffix) {
       const c = R4_WEB_CFG.prog, site = String(c.site).indexOf(':/') >= 0 ? String(c.site).replace(/:+$/, '') + ':' : c.site;
@@ -1676,6 +1691,7 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
         r4WebProg.loaded = true;
       } catch (e) {
         console.error('Programmi corsi', e);
+        r4WebProg.loadStatus = (e && e.status) || -1;
         r4WebProg.loadError = (e && (e.status === 403 || e.status === 401))
           ? 'Il tuo account non ha accesso alla cartella dei programmi dei corsi'
           : 'Programmi dei corsi non caricati: ricarica la pagina';
@@ -1686,8 +1702,8 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
           method: 'PUT', headers: { 'Content-Type': 'text/plain' },
           body: 'File di servizio della Banca Dati R4: serve solo a verificare chi può modificare i programmi. Non contiene dati.'
         });
-        r4WebProg.canWrite = pres.ok;
-      } catch (e) { r4WebProg.canWrite = false; }
+        r4WebProg.canWrite = pres.ok; r4WebProg.writeStatus = pres.status;
+      } catch (e) { r4WebProg.canWrite = false; r4WebProg.writeStatus = -1; }
       r4Web.mem[R4_WEB_PROG_KEY] = r4WebProgJoin(r4WebProg.synced);
       r4WebProg.names = r4WebProgSplit(r4Web.mem[R4_WEB_PROG_KEY]).names;
       // primo avvio con il sito dei programmi: porto qui quelli salvati finora con la Banca Dati
@@ -8555,6 +8571,13 @@ CP 43 2026"></textarea>
         const mix = v => Math.round(parseInt(v, 16) * 0.16 + 255 * 0.84);
         return `rgb(${mix(m[1])},${mix(m[2])},${mix(m[3])})`;
       }
+      // V034 · quando non si può modificare, la pagina dice perché
+      function roNote() {
+        if (canEdit()) return '';
+        let why = '';
+        try { if (typeof R4_WEB !== 'undefined' && R4_WEB) why = r4WebProgWhy(); } catch (e) {}
+        return `<div class="alert a-soon"><b>🔒 Programmi in sola lettura.</b> ${esc(why || 'Con questo accesso non si possono modificare.')}</div>`;
+      }
       function allCats() { return CATS.concat((data && data.cats) || []); }
       function cat(id) { return allCats().find(c => c.id === id) || { id: '', n: 'Altro', c: '#94a3b8' }; }
 
@@ -8864,7 +8887,7 @@ CP 43 2026"></textarea>
         const nPronti = withS.filter(x => x.s.cod === 'ok' && !x.s.passato).length;
         return header() + `
           <div class="r4p-main"><div class="wrap">
-            <div class="tools">
+            ${roNote()}<div class="tools">
               <div class="yrs"><button type="button" class="yr ${st.year === 'all' ? 'on' : ''}" data-a="anno" data-v="all">Tutti gli anni</button>${years.map(y => `<button type="button" class="yr ${y === st.year ? 'on' : ''}" data-a="anno" data-v="${y}">${y}</button>`).join('')}</div>
               <input type="search" class="q" data-f="q" value="${esc(st.q)}" placeholder="Cerca un corso…">
               <label class="ck"><input type="checkbox" data-f="passati" ${st.passati ? 'checked' : ''}> Mostra anche i corsi già svolti</label>
@@ -8950,7 +8973,7 @@ CP 43 2026"></textarea>
               <button type="button" class="btn bl" data-a="stampa">🖨 Stampa / PDF</button>
               ${s.cod === 'ok' ? `<button type="button" class="btn ed" data-a="riapri">Riapri (torna Bozza)</button>` : `<button type="button" class="btn or ed" data-a="pronto">✓ Segna come pronto</button>`}
             </div>
-            ${alert}
+            ${roNote()}${alert}
             ${orf.length ? `<div class="alert a-late">Le date del corso nella 300 sono cambiate: ${orf.length} ${orf.length === 1 ? 'giorno del programma è rimasto' : 'giorni del programma sono rimasti'} sulle vecchie date. <button type="button" class="btn sm ed" data-a="riallinea">Sposta il programma sulle nuove date</button></div>` : ''}
             <label class="obj"><b>Obiettivi</b><textarea data-f="obiettivi" rows="2" placeholder="Scrivi qui gli obiettivi del corso…" ${canEdit() ? '' : 'readonly'}>${esc(p ? p.obiettivi : '')}</textarea></label>
             ${vuoto ? `<div class="start ed"><b>Il programma è ancora vuoto.</b> Il modo più veloce: <button type="button" class="btn or" data-a="modelli">Parti da un modello</button> oppure <button type="button" class="btn" data-a="copia">Copia da un altro corso</button> — poi sistemi i blocchi.</div>` : ''}
